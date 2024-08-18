@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    // convert the first argument to an integer
+    // convert the first argument to an integer (using atoi function)
     int n = atoi(argv[1]);
 
     // if n is greater than 10, print error message and return 1 (only have 10 files, thus only need to use 10 threads for this scenario)
@@ -94,7 +94,8 @@ int main(int argc, char *argv[]) {
             return 1;
         }
 
-        // otherwise, print message that thread was created for file source(i).txt
+        // otherwise, print message that thread was created for file source(i).txt, where (i) is the file index matched with the threads. 
+        // (eg. if i = 5, then if will copy 5 files using 5 threads, one thread each)
         printf("Thread %d created for file source%d.txt\n", i + 1, i + 1);
     }
 
@@ -104,7 +105,7 @@ int main(int argc, char *argv[]) {
     }
 
     // after all threads have finished, print message that all files have been successfully copied 
-    printf("All files copied successfully.\n");
+    printf("All %d files copied successfully.\n", n);
 
     return 0;
 }
