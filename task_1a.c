@@ -7,6 +7,10 @@
 #define VOID_PTR_SUCCESS ((void*) &SUCCESS_CONSTANT)
 #define VOID_PTR_FAILURE ((void*) &FAILURE_CONSTANT)
 
+#define MIN_N 1
+#define MAX_N 10
+#define MAX_CHARS_N 2
+
 // Constants
 const static char* USAGE_STR =
     "Usage: mmcopier <n> <source_dir> <destination_dir>";
@@ -256,7 +260,7 @@ int main(int argc, char** argv) {
     unsigned n = atoi(argv[1]);
 
     // Halt and display error if the first argument is out of bounds
-    if (n < 1 || n > 10) {
+    if (n < MIN_N || n > MAX_N || strlen(argv[1]) > MAX_CHARS_N) {
         puts(USAGE_STR);
         puts("First arg out of bounds");
         return EXIT_FAILURE;
