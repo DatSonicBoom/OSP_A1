@@ -27,3 +27,6 @@ mmcopier: task_1.cpp
 
 mscopier: task_2.cpp
 	$(COMP)
+
+t1: task_1a.c
+	$(COMPILER) -Wall -Werror -std=c17 -lpthread $^ -o $@
