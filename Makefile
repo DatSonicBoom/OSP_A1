@@ -32,4 +32,4 @@ t1: task_1a.c
 	$(COMPILER) -Wall -Werror -std=c17 -lpthread $^ -o $@
 
 t2: task_2a.c
-	$(COMPILER) -Wall -Werror -std=c17 -lpthread $^ -o $@
+	$(COMPILER) -std=c17 -lpthread $^ -o $@

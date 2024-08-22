@@ -1,7 +1,7 @@
 #include <ctype.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include <pthread.h>
 #include <stdio.h>
 
 #define VOID_PTR_SUCCESS ((void*) &SUCCESS_CONSTANT)
@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
     // Halt and display error if there are not three arguments
     if (argc != 4) {
         puts(USAGE_STR);
-        puts("Too many args");
+        puts("Incorrect amount of args");
         return EXIT_FAILURE;
     }
 
