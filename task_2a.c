@@ -4,12 +4,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define VOID_PTR_SUCCESS ((void*) &SUCCESS_CONSTANT)
 #define VOID_PTR_FAILURE ((void*) &FAILURE_CONSTANT)
 
-#define TEMP_BUFFER_LENGTH 200
+#define MAX_LINE_LENGTH 200
 #define QUEUE_LENGTH 20
+
+#define PRODUCER_SLEEP_TIME 2
+#define CONSUMER_SLEEP_TIME 2
 
 #define MIN_N 2
 #define MAX_N 10
@@ -22,152 +26,201 @@ const static char* USAGE_STR =
 const static int SUCCESS_CONSTANT = 0;
 const static int FAILURE_CONSTANT = 1;
 
-static pthread_mutex_t queueMutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t queueCondition = PTHREAD_COND_INITIALIZER;
-
 // Global Variables
-static char tempBuffer[TEMP_BUFFER_LENGTH];
-static char* lines[QUEUE_LENGTH];
-static unsigned short first = 0;
-static unsigned short last = 0;
+static pthread_mutex_t queueMutex;
+static pthread_cond_t queueNotEmptyCond;
+static pthread_cond_t queueNotFullCond;
+
+static char fileReadBuffer[MAX_LINE_LENGTH];
+
+static char lines[QUEUE_LENGTH][MAX_LINE_LENGTH];
+static int first = -1;  // First is where the next item IS
+static int last = -1;   // Last is where the next item WILL BE INSERTED
 
 static bool globalStopFlag = false;
 static FILE* sourceFile;
 static FILE* destFile;
 
 bool queueIsFull() {
-    return (((first + 1) % QUEUE_LENGTH) == last);
+
+    // If inserting a string at "last" would overwrite the string at "first",
+    // the queue is full
+    return (first == last && last != -1);
 }
 
 bool queueIsEmpty() {
-    return (first == last);
+
+    // If there is no "last" string, then the queue is empty
+    return (last == -1);
 }
 
 bool addToQueue(const char* s) {
 
-    // Return false if queue is full
+    // If the queue is full, return false
     if (queueIsFull()) return false;
 
-    // Decrement the "last" index
-    last = (last - 1) % QUEUE_LENGTH;
+    // If the queue is empty, set "first" and "last" to index 0
+    if (queueIsEmpty()) {
+        last = 0;
+        first = 0;
+    }
 
-    // Copy the string to the "last" position
-    lines[last][strlen(s)];
+    // Copy the given string to the cell at "last"
     strcpy(lines[last], s);
 
+    // Increment "last"
+    last = (last + 1) % QUEUE_LENGTH;
+
     // Return true
-    return true;
+    return true;   
 }
 
 char* peekFromQueue() {
+
+    // Return the string at the cell at "first"
     return lines[first];
 }
 
 bool removeFromQueue() {
 
-    // Return false if queue is empty
+    // Return false if the queue is empty
     if (queueIsEmpty()) return false;
 
-    // Reset the string at the "first" position
-    lines[first] = NULL;
+    // Increment "first"
+    first = (first + 1) % QUEUE_LENGTH;
 
-    // Decrement the "first" index
-    first = (first - 1) % QUEUE_LENGTH;
+    // If "first" and "last" are now the same, mark the queue as empty
+    if (first == last) {
+        first = -1;
+        last = -1;
+    }
 
     // Return true
     return true;
 }
 
-void* producer() {
+void* producer(void* param) {
+
+    unsigned id = *((unsigned*) param);
 
     while (!globalStopFlag) {
+
+        printf("Producer #%d is waiting at the critical zone\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
+        printf("Producer #%d has entered the critical zone\n", id);
+
         // If the queue is full, wait until it is not
         while (queueIsFull() && !globalStopFlag) {
-            pthread_cond_wait(&queueCondition, &queueMutex);
+            printf("Producer #%d is sleeping because the queue is full\n", id);
+            pthread_cond_wait(&queueNotFullCond, &queueMutex);
+            printf("Producer #%d is considering waking up\n", id);
         }
 
         // If any stop conditions have been encountered (including the global
         // stop flag), raise the global stop flag (if not already) and halt
         if (globalStopFlag || ferror(sourceFile) || ferror(destFile)) {
             globalStopFlag = true;
-            break;
         }
 
-        // Get the current line from the file
-        unsigned i = 0;
-        while (i < TEMP_BUFFER_LENGTH - 1) {
+        if (!globalStopFlag) {
+            // Get the current line from the file
+            unsigned i = 0;
+            while (i < MAX_LINE_LENGTH - 1) {
 
-            // Get the current character
-            char c = fgetc(sourceFile);
+                // Get the current character
+                char c = fgetc(sourceFile);
 
-            // Raise global stop flag and exit if the character is EOF
-            if (c == EOF) {
-                globalStopFlag = true;
-                break;
+                // Raise global stop flag and exit if the character is EOF
+                if (c == EOF) {
+                    globalStopFlag = true;
+                    break;
+                }
+
+                // Add the character to the temporary buffer
+                fileReadBuffer[i] = c;
+
+                // Increment counter
+                i += 1;
+
+                // Exit if the added character was whitespace
+                if (isspace(c)) break;
             }
+            fileReadBuffer[i] = '\0';
 
-            // Add the character to the temporary buffer
-            tempBuffer[i] = c;
+            // Add the line to the queue
+            addToQueue(fileReadBuffer);
 
-            // Exit if the added character was whitespace
-            if (isspace(c)) break;
-
-            // Increment counter
-            i += 1;
+            printf("Producer #%d added '%s' to the queue\n", id, fileReadBuffer);
         }
-        tempBuffer[i] = '\0';
-
-        // Add the line to the queue
-        addToQueue(tempBuffer);
 
         // Deactivate mutex lock
         pthread_mutex_unlock(&queueMutex);
 
         // Send signal through condition variable
-        pthread_cond_signal(&queueCondition);
+        pthread_cond_signal(&queueNotEmptyCond);
+
+        sleep(PRODUCER_SLEEP_TIME);
     }
+
+    printf("Producer #%d is shutting down\n", id);
 
     // Exit
     bool success = !ferror(sourceFile) && !ferror(destFile) && globalStopFlag;
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
-void* consumer() {
+void* consumer(void* param) {
 
-    while (!globalStopFlag) {
+    unsigned id = *((unsigned*) param);
+
+    while ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
+
+        printf("Consumer #%d is waiting at the critical zone\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
+        printf("Consumer #%d has entered the critical zone\n", id);
+
         // If the queue is empty, wait until it is not
         while (queueIsEmpty() && !globalStopFlag) {
-            pthread_cond_wait(&queueCondition, &queueMutex);
+            printf("Consumer #%d is sleeping because the queue is empty\n", id);
+            pthread_cond_wait(&queueNotEmptyCond, &queueMutex);
+            printf("Consumer #%d is considering waking up\n", id);
         }
 
         // If any stop conditions have been encountered (including the global
         // stop flag), raise the global stop flag (if not already) and halt
         if (globalStopFlag || ferror(sourceFile) || ferror(destFile)) {
             globalStopFlag = true;
-            break;
         }
 
-        // Write the current line from the queue
-        const char* line = peekFromQueue();
-        fwrite(line, sizeof(destFile[0]), TEMP_BUFFER_LENGTH, destFile);
+        if ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
+            // Write the current line from the queue
+            const char* line = peekFromQueue();
+            for (const char* c = line; *c; ++c) {
+                fputc(*c, destFile);
+            }
 
-        // Advance the queue
-        removeFromQueue();
+            // Advance the queue
+            removeFromQueue();
+
+            printf("Consumer #%d removed '%s' from the queue\n", id, line);
+        }
 
         // Deactivate mutex lock
         pthread_mutex_unlock(&queueMutex);
 
         // Send signal through condition variable
-        pthread_cond_signal(&queueCondition);
+        pthread_cond_signal(&queueNotFullCond);
+
+        sleep(CONSUMER_SLEEP_TIME);
     }
+
+    printf("Consumer #%d is shutting down\n", id);
 
     // Exit
     bool success = !ferror(sourceFile) && !ferror(destFile) && globalStopFlag;
@@ -221,16 +274,48 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
 
+    // Initialise the mutex, halt and display error if failed
+    if (pthread_mutex_init(&queueMutex, NULL)) {
+        puts("Error: mutex could not be initialised");
+        fclose(sourceFile);
+        fclose(destFile);
+        return EXIT_FAILURE;
+    }
+
+    // Initialise the first condition, halt and display error if failed
+    if (pthread_cond_init(&queueNotEmptyCond, NULL)) {
+        puts("Error: condition variable could not be initialised");
+        fclose(sourceFile);
+        fclose(destFile);
+        pthread_mutex_destroy(&queueMutex);
+        return EXIT_FAILURE;
+    }
+
+    // Initialise the second condition, halt and display error if failed
+    if (pthread_cond_init(&queueNotFullCond, NULL)) {
+        puts("Error: condition variable could not be initialised");
+        fclose(sourceFile);
+        fclose(destFile);
+        pthread_mutex_destroy(&queueMutex);
+        pthread_cond_destroy(&queueNotEmptyCond);
+    }
+
     // Create and run n consumers
-    pthread_t consumers[n];
+    // pthread_t consumers[n];
+    pthread_t* consumers = malloc(n * sizeof(pthread_t));
+    unsigned consumerIds[n];
     for (unsigned i = 0; i < n; ++i) {
-        pthread_create(&consumers[i], NULL, consumer, NULL);
+        consumerIds[i] = i;
+        pthread_create(&consumers[i], NULL, consumer, &consumerIds[i]);
     }
 
     // Create and run n producers
-    pthread_t producers[n];
+    // pthread_t producers[n];
+    pthread_t* producers = malloc(n * sizeof(pthread_t));
+    unsigned producerIds[n];
     for (unsigned i = 0; i < n; ++i) {
-        pthread_create(&producers[i], NULL, producer, NULL);
+        producerIds[i] = i;
+        pthread_create(&producers[i], NULL, producer, &producerIds[i]);
     }
 
     // Join all producer threads
@@ -246,6 +331,13 @@ int main(int argc, char** argv) {
     // Close all files
     fclose(sourceFile);
     fclose(destFile);
+
+    // Destroy the mutex
+    pthread_mutex_destroy(&queueMutex);
+
+    // Destroy the condition variables
+    pthread_cond_destroy(&queueNotEmptyCond);
+    pthread_cond_destroy(&queueNotFullCond);
 
     // Exit
     return EXIT_SUCCESS;
