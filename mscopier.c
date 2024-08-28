@@ -155,7 +155,22 @@ bool removeFromQueue() {
 /*
  * PRODUCER THREAD:
  * 
- * For a given 
+ * For a given file pointer and number, this method reads strings from the file
+ * and places them in the queue in static memory. It logs to the console what it
+ * is doing, using its number to identify itself.
+ * 
+ * It continues until the stop flag in static memory is raised, and the producer
+ * itself can raise it once it encounters EOF or a file-reading error. 
+ * 
+ * When extracting strings from the file, producers extract greedily until they
+ * encounter whitespace or reach the MAX_LINE_LENGTH. The string they send to
+ * the queue includes the whitespace that stopped them, if applicable.
+ * 
+ * If the queue is full, they sleep until signalled by a consumer thread that it
+ * is no longer full.
+ * 
+ * After they have finished sending a string to the buffer, they wake one
+ * consumer thread that is sleeping due to the queue being empty, if applicable.
  */
 void* producer(void* param) {
 
@@ -240,6 +255,22 @@ void* producer(void* param) {
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
+/*
+ * CONSUMER THREAD:
+ * 
+ * For a given file pointer and number, this method reads strings from the queue
+ * in static memory and sends them to the file. It logs to the console what it
+ * is doing, using its number to identify itself.
+ * 
+ * It continues until the stop flag in static memory is raised, and the consumer
+ * itself can raise it if it encounters a file-writing error.
+ * 
+ * If the queue is empty, they sleep until signalled by a producer thread that
+ * it is no longer empty.
+ * 
+ * After they have finished extracting a string from the buffer, they wake one
+ * producer thread that is sleeping due to the queue being full, if applicable.
+ */
 void* consumer(void* param) {
 
     // Parse argument to struct
