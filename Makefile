@@ -1,6 +1,6 @@
 # SETTINGS
 COMPILER = gcc
-FLAGS = -Wall -Werror -std=c++20 -lpthread
+FLAGS = -Wall -Werror -std=c17 -lpthread
 COMP = $(COMPILER) $(FLAGS) $^ -o $@
 default: all
 
@@ -22,10 +22,10 @@ re:
 	./remove_txt.sh
 
 # EXECUTABLE FILES
-mmcopier: task_1.cpp
+mmcopier: mmcopier.c
 	$(COMP)
 
-mscopier: task_2.cpp
+mscopier: mscopier.c
 	$(COMP)
 
 t1: task_1a.c
