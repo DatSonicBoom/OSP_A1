@@ -1,12 +1,12 @@
 # SETTINGS
 COMPILER = gcc
-FLAGS = -Wall -Werror -std=c17 -lpthread
+FLAGS = -Wall -Werror -std=c11 -lpthread
 COMP = $(COMPILER) $(FLAGS) $^ -o $@
 default: all
 
 # COMMANDS
 .PHONY: all
-all: mmcopier # mscopier
+all: mmcopier mscopier
 
 .PHONY: clean
 clean:
