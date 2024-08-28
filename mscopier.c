@@ -20,6 +20,12 @@
 #define MAX_N 10
 #define MAX_CHARS_N 2
 
+// Structs
+typedef struct {
+    FILE* f;    // pointer to input OR output file
+    unsigned n; // id of thread (for print output)
+} thread_args_t;
+
 // Constants
 const static char* USAGE_STR =
     "Usage: mscopier <n> <source_file> <destination_file>";
@@ -32,15 +38,13 @@ static pthread_mutex_t queueMutex;
 static pthread_cond_t queueNotEmptyCond;
 static pthread_cond_t queueNotFullCond;
 
-static char fileReadBuffer[MAX_LINE_LENGTH];
+static char fileReadBuffer[MAX_LINE_LENGTH]; // protected by queueMutex
 
-static char lines[QUEUE_LENGTH][MAX_LINE_LENGTH];
+static char lines[QUEUE_LENGTH][MAX_LINE_LENGTH]; // protected by queueMutex
 static int first = -1;  // First is where the next item IS
 static int last = -1;   // Last is where the next item WILL BE INSERTED
 
 static bool globalStopFlag = false;
-static FILE* sourceFile;
-static FILE* destFile;
 
 // Function Declarations
 bool queueIsFull();
@@ -54,7 +58,7 @@ bool removeFromQueue();
  * is not able to.
  * 
  * The return value of this method serves as an indication of whether executing
- * addToQueue() will be a successful operation.
+ * addToQueue() will result in a SUCCESSFUL operation.
  */
 bool queueIsFull() {
 
@@ -68,7 +72,7 @@ bool queueIsFull() {
  * FALSE if there is.
  * 
  * The return value of this method serves as an indication of whether executing 
- * 
+ * peekFromQueue() or removeFromQueue() will result in FAILED operations.
  */
 bool queueIsEmpty() {
 
@@ -76,7 +80,19 @@ bool queueIsEmpty() {
     return (last == -1);
 }
 
+/*
+ * For a given string, adds a copy of the string to the end of the queue.
+ * 
+ * Returns TRUE if the operation was successful and FALSE if the operation
+ * failed.
+ * 
+ * The operation will fail if there is no remaining space in the queue, or if
+ * the given string is null.
+ */
 bool addToQueue(const char* s) {
+
+    // If the given string is null, return false
+    if (s == NULL) return false;
 
     // If the queue is full, return false
     if (queueIsFull()) return false;
@@ -88,7 +104,7 @@ bool addToQueue(const char* s) {
     }
 
     // Copy the given string to the cell at "last"
-    strcpy(lines[last], s);
+    strncpy(lines[last], s, QUEUE_LENGTH);
 
     // Increment "last"
     last = (last + 1) % QUEUE_LENGTH;
@@ -97,12 +113,27 @@ bool addToQueue(const char* s) {
     return true;   
 }
 
+/*
+ * Returns a pointer to the oldest item in the queue, or NULL if there are no
+ * items in the queue.
+ */
 char* peekFromQueue() {
+
+    // Return null if the queue is empty
+    if (queueIsEmpty()) return NULL;
 
     // Return the string at the cell at "first"
     return lines[first];
 }
 
+/*
+ * Removes the oldest item in the queue.
+ * 
+ * Returns TRUE if the operation was successful and FALSE if the operation
+ * failed.
+ * 
+ * The operation will fail if there are no items in the queue.
+ */
 bool removeFromQueue() {
 
     // Return false if the queue is empty
@@ -121,29 +152,44 @@ bool removeFromQueue() {
     return true;
 }
 
+/*
+ * PRODUCER THREAD:
+ * 
+ * For a given 
+ */
 void* producer(void* param) {
 
-    unsigned id = *((unsigned*) param);
+    // Parse argument to struct
+    thread_args_t* threadArgs = (thread_args_t*) param;
+
+    // Get variables from struct
+    unsigned id = threadArgs->n;
+    FILE* sourceFile = threadArgs->f;
 
     while (!globalStopFlag) {
 
+        // Log the thread waiting at the critical zone
         printf("Producer #%d is waiting at the critical zone\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
+        // Log the thread entering the critical zone
         printf("Producer #%d has entered the critical zone\n", id);
 
         // If the queue is full, wait until it is not
         while (queueIsFull() && !globalStopFlag) {
+
+            // Log the producer sleeping
             printf("Producer #%d is sleeping because the queue is full\n", id);
+
+            // Wait for the appropriate condition to continue
             pthread_cond_wait(&queueNotFullCond, &queueMutex);
-            printf("Producer #%d is considering waking up\n", id);
         }
 
         // If any stop conditions have been encountered (including the global
         // stop flag), raise the global stop flag (if not already) and halt
-        if (globalStopFlag || ferror(sourceFile) || ferror(destFile)) {
+        if (globalStopFlag || ferror(sourceFile)) {
             globalStopFlag = true;
         }
 
@@ -190,39 +236,49 @@ void* producer(void* param) {
     printf("Producer #%d is shutting down\n", id);
 
     // Exit
-    bool success = !ferror(sourceFile) && !ferror(destFile) && globalStopFlag;
+    bool success = !ferror(sourceFile) && globalStopFlag;
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
 void* consumer(void* param) {
 
-    unsigned id = *((unsigned*) param);
+    // Parse argument to struct
+    thread_args_t* threadArgs = (thread_args_t*) param;
+
+    // Get variables from struct
+    unsigned id = threadArgs->n;
+    FILE* destFile = threadArgs->f;
 
     while ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
 
+        // Log the thread waiting at the critical zone
         printf("Consumer #%d is waiting at the critical zone\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
+        // Log the thread entering the critical zone
         printf("Consumer #%d has entered the critical zone\n", id);
 
         // If the queue is empty, wait until it is not
         while (queueIsEmpty() && !globalStopFlag) {
+
+            // Log the consumer sleeping
             printf("Consumer #%d is sleeping because the queue is empty\n", id);
+
+            // Wait for the appropriate condition to continue
             pthread_cond_wait(&queueNotEmptyCond, &queueMutex);
-            printf("Consumer #%d is considering waking up\n", id);
         }
 
         // If any stop conditions have been encountered (including the global
         // stop flag), raise the global stop flag (if not already) and halt
-        if (globalStopFlag || ferror(sourceFile) || ferror(destFile)) {
+        if (globalStopFlag || ferror(destFile)) {
             globalStopFlag = true;
         }
 
         if ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
             
-            // Write the current line from the queue
+            // Read the current line from the queue
             const char* line = peekFromQueue();
             for (const char* c = line; *c; ++c) {
                 fputc(*c, destFile);
@@ -246,7 +302,7 @@ void* consumer(void* param) {
     printf("Consumer #%d is shutting down\n", id);
 
     // Exit
-    bool success = !ferror(sourceFile) && !ferror(destFile) && globalStopFlag;
+    bool success = !ferror(destFile) && globalStopFlag;
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
@@ -279,7 +335,7 @@ int main(int argc, char** argv) {
     }
 
     // Open the source file
-    sourceFile = fopen(argv[2], "r");
+    FILE* sourceFile = fopen(argv[2], "r");
 
     // Halt and display error if the source file cannot be accessed
     if (!sourceFile) {
@@ -288,7 +344,7 @@ int main(int argc, char** argv) {
     }
 
     // Open the destination file
-    destFile = fopen(argv[3], "w");
+    FILE* destFile = fopen(argv[3], "w");
 
     // Halt and display error if the destination file cannot be accessed
     if (!destFile) {
@@ -321,22 +377,33 @@ int main(int argc, char** argv) {
         fclose(destFile);
         pthread_mutex_destroy(&queueMutex);
         pthread_cond_destroy(&queueNotEmptyCond);
+        return EXIT_FAILURE;
     }
 
     // Create and run n consumers
     pthread_t consumers[n];
-    unsigned consumerIds[n];
+    thread_args_t consumerArgs[n];
     for (unsigned i = 0; i < n; ++i) {
-        consumerIds[i] = i;
-        pthread_create(&consumers[i], NULL, consumer, &consumerIds[i]);
+        
+        // Construct the arguments for the pthread
+        consumerArgs[i].f = destFile;
+        consumerArgs[i].n = i + 1;
+
+        // Run the pthread with the arguments
+        pthread_create(&consumers[i], NULL, consumer, &consumerArgs[i]);
     }
 
     // Create and run n producers
     pthread_t producers[n];
-    unsigned producerIds[n];
+    thread_args_t producerArgs[n];
     for (unsigned i = 0; i < n; ++i) {
-        producerIds[i] = i;
-        pthread_create(&producers[i], NULL, producer, &producerIds[i]);
+        
+        // Construct the arguments for the pthread
+        producerArgs[i].f = sourceFile;
+        producerArgs[i].n = i + 1;
+
+        // Run the pthread with the arguments
+        pthread_create(&producers[i], NULL, producer, &producerArgs[i]);
     }
 
     // Join all producer threads
