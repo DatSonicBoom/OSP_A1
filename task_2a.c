@@ -199,6 +199,7 @@ void* consumer(void* param) {
         }
 
         if ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
+            
             // Write the current line from the queue
             const char* line = peekFromQueue();
             for (const char* c = line; *c; ++c) {
@@ -301,8 +302,7 @@ int main(int argc, char** argv) {
     }
 
     // Create and run n consumers
-    // pthread_t consumers[n];
-    pthread_t* consumers = malloc(n * sizeof(pthread_t));
+    pthread_t consumers[n];
     unsigned consumerIds[n];
     for (unsigned i = 0; i < n; ++i) {
         consumerIds[i] = i;
@@ -310,8 +310,7 @@ int main(int argc, char** argv) {
     }
 
     // Create and run n producers
-    // pthread_t producers[n];
-    pthread_t* producers = malloc(n * sizeof(pthread_t));
+    pthread_t producers[n];
     unsigned producerIds[n];
     for (unsigned i = 0; i < n; ++i) {
         producerIds[i] = i;
