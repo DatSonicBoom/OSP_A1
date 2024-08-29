@@ -184,31 +184,31 @@ void* producer(void* param) {
     while (!globalStopFlag) {
 
         // Log the thread waiting at the critical zone
-        printf("Producer #%d is waiting at the critical zone\n", id);
+        printf("Producer #%d is waiting at the critical zone\n\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
         // Log the thread entering the critical zone
-        printf("Producer #%d has entered the critical zone\n", id);
+        printf("Producer #%d has entered the critical zone\n\n", id);
 
         // If the queue is full, wait until it is not
         while (queueIsFull() && !globalStopFlag) {
 
-            // Log the producer sleeping
-            printf("Producer #%d is sleeping because the queue is full\n", id);
+            // Log the thread sleeping
+            printf("Producer #%d is sleeping because queue is full\n\n", id);
 
             // Wait for the appropriate condition to continue
             pthread_cond_wait(&queueNotFullCond, &queueMutex);
         }
 
-        // If any stop conditions have been encountered (including the global
-        // stop flag), raise the global stop flag (if not already) and halt
-        if (globalStopFlag || ferror(sourceFile)) {
-            globalStopFlag = true;
-        }
+        // If an error has been detected reading from the source file, raise the
+        // global stop flag
+        if (ferror(sourceFile)) globalStopFlag = true;
 
+        // Proceed with operation only if global stop flag has not been raised
         if (!globalStopFlag) {
+
             // Get the current line from the file
             unsigned i = 0;
             while (i < MAX_LINE_LENGTH - 1) {
@@ -236,7 +236,8 @@ void* producer(void* param) {
             // Add the line to the queue
             addToQueue(fileReadBuffer);
 
-            printf("Producer #%d added '%s' to the queue\n", id, fileReadBuffer);
+            // Log the thread adding the line to the queue
+            printf("Producer #%d added '%s' to queue\n\n", id, fileReadBuffer);
         }
 
         // Deactivate mutex lock
@@ -245,13 +246,15 @@ void* producer(void* param) {
         // Send signal through condition variable
         pthread_cond_signal(&queueNotEmptyCond);
 
+        // Sleep for the defined amount of time
         sleep(PRODUCER_SLEEP_TIME);
     }
 
-    printf("Producer #%d is shutting down\n", id);
+    // Log termination of thread
+    printf("Producer #%d is shutting down\n\n", id);
 
     // Exit
-    bool success = !ferror(sourceFile) && globalStopFlag;
+    bool success = !ferror(sourceFile);
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
@@ -283,31 +286,31 @@ void* consumer(void* param) {
     while ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
 
         // Log the thread waiting at the critical zone
-        printf("Consumer #%d is waiting at the critical zone\n", id);
+        printf("Consumer #%d is waiting at the critical zone\n\n", id);
 
         // Activate mutex lock
         pthread_mutex_lock(&queueMutex);
 
         // Log the thread entering the critical zone
-        printf("Consumer #%d has entered the critical zone\n", id);
+        printf("Consumer #%d has entered the critical zone\n\n", id);
 
         // If the queue is empty, wait until it is not
         while (queueIsEmpty() && !globalStopFlag) {
 
             // Log the consumer sleeping
-            printf("Consumer #%d is sleeping because the queue is empty\n", id);
+            printf("Consumer #%d is sleeping because queue is empty\n\n", id);
 
             // Wait for the appropriate condition to continue
             pthread_cond_wait(&queueNotEmptyCond, &queueMutex);
         }
 
-        // If any stop conditions have been encountered (including the global
-        // stop flag), raise the global stop flag (if not already) and halt
-        if (globalStopFlag || ferror(destFile)) {
-            globalStopFlag = true;
-        }
+        // If an error has been detected writing to the source file, raise the
+        // global stop flag
+        if (ferror(destFile)) globalStopFlag = true;
 
-        if ((!globalStopFlag || !queueIsEmpty()) && !ferror(destFile)) {
+        // Proceed with operation only if there are still items to extract, but
+        // not if the destination file cannot be written to
+        if (!queueIsEmpty() && !ferror(destFile)) {
             
             // Read the current line from the queue
             const char* line = peekFromQueue();
@@ -318,7 +321,8 @@ void* consumer(void* param) {
             // Advance the queue
             removeFromQueue();
 
-            printf("Consumer #%d removed '%s' from the queue\n", id, line);
+            // Log the thread removing a line from the queue
+            printf("Consumer #%d removed '%s' from queue\n\n", id, line);
         }
 
         // Deactivate mutex lock
@@ -327,22 +331,27 @@ void* consumer(void* param) {
         // Send signal through condition variable
         pthread_cond_signal(&queueNotFullCond);
 
+        // Sleep for the defined amount of time
         sleep(CONSUMER_SLEEP_TIME);
     }
 
-    printf("Consumer #%d is shutting down\n", id);
+    // Log termination of thread
+    printf("Consumer #%d is shutting down\n\n", id);
 
     // Exit
-    bool success = !ferror(destFile) && globalStopFlag;
+    bool success = !ferror(destFile);
     return success ? VOID_PTR_SUCCESS : VOID_PTR_FAILURE;
 }
 
 int main(int argc, char** argv) {
 
+    // Print newline
+    puts("");
+
     // Halt and display error if there are not three arguments
     if (argc != 4) {
         puts(USAGE_STR);
-        puts("Incorrect amount of args");
+        puts("Incorrect amount of args\n");
         return EXIT_FAILURE;
     }
 
@@ -350,7 +359,7 @@ int main(int argc, char** argv) {
     for (char* c = argv[1]; *c; ++c) {
         if (!isdigit(*c)) {
             puts(USAGE_STR);
-            puts("First arg not a valid number");
+            puts("First arg not a valid number\n");
             return EXIT_FAILURE;
         }
     }
@@ -361,7 +370,7 @@ int main(int argc, char** argv) {
     // Halt and display error if the first argument is out of bounds
     if (n < MIN_N || n > MAX_N || strlen(argv[1]) > MAX_CHARS_N) {
         puts(USAGE_STR);
-        puts("First arg out of bounds");
+        puts("First arg out of bounds\n");
         return EXIT_FAILURE;
     }
 
@@ -370,7 +379,7 @@ int main(int argc, char** argv) {
 
     // Halt and display error if the source file cannot be accessed
     if (!sourceFile) {
-        printf("Error: could not access %s\n", argv[2]);
+        printf("Error: could not access %s\n\n", argv[2]);
         return EXIT_FAILURE;
     }
 
@@ -379,14 +388,14 @@ int main(int argc, char** argv) {
 
     // Halt and display error if the destination file cannot be accessed
     if (!destFile) {
-        printf("Error: could not access %s\n", argv[3]);
+        printf("Error: could not access %s\n\n", argv[3]);
         fclose(sourceFile);
         return EXIT_FAILURE;
     }
 
     // Initialise the mutex, halt and display error if failed
     if (pthread_mutex_init(&queueMutex, NULL)) {
-        puts("Error: mutex could not be initialised");
+        puts("Error: mutex could not be initialised\n");
         fclose(sourceFile);
         fclose(destFile);
         return EXIT_FAILURE;
@@ -394,7 +403,7 @@ int main(int argc, char** argv) {
 
     // Initialise the first condition, halt and display error if failed
     if (pthread_cond_init(&queueNotEmptyCond, NULL)) {
-        puts("Error: condition variable could not be initialised");
+        puts("Error: condition variable could not be initialised\n");
         fclose(sourceFile);
         fclose(destFile);
         pthread_mutex_destroy(&queueMutex);
@@ -403,7 +412,7 @@ int main(int argc, char** argv) {
 
     // Initialise the second condition, halt and display error if failed
     if (pthread_cond_init(&queueNotFullCond, NULL)) {
-        puts("Error: condition variable could not be initialised");
+        puts("Error: condition variable could not be initialised\n");
         fclose(sourceFile);
         fclose(destFile);
         pthread_mutex_destroy(&queueMutex);
@@ -416,11 +425,11 @@ int main(int argc, char** argv) {
     thread_args_t consumerArgs[n];
     for (unsigned i = 0; i < n; ++i) {
         
-        // Construct the arguments for the pthread
+        // Construct the arguments for the consumer pthread
         consumerArgs[i].f = destFile;
         consumerArgs[i].n = i + 1;
 
-        // Run the pthread with the arguments
+        // Run the consumer pthread with the arguments
         pthread_create(&consumers[i], NULL, consumer, &consumerArgs[i]);
     }
 
@@ -429,11 +438,11 @@ int main(int argc, char** argv) {
     thread_args_t producerArgs[n];
     for (unsigned i = 0; i < n; ++i) {
         
-        // Construct the arguments for the pthread
+        // Construct the arguments for the producer pthread
         producerArgs[i].f = sourceFile;
         producerArgs[i].n = i + 1;
 
-        // Run the pthread with the arguments
+        // Run the producer pthread with the arguments
         pthread_create(&producers[i], NULL, producer, &producerArgs[i]);
     }
 
