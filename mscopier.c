@@ -159,8 +159,10 @@ bool removeFromQueue() {
  * and places them in the queue in static memory. It logs to the console what it
  * is doing, using its number to identify itself.
  * 
- * It continues until the stop flag in static memory is raised, and the producer
- * itself can raise it once it encounters EOF or a file-reading error. 
+ * It continues until the stop flag in static memory is raised. The producer
+ * itself can raise it once it encounters EOF or a file-reading error, informing
+ * the consumer threads that although they may continue, no more content will be
+ * added to the queue.
  * 
  * When extracting strings from the file, producers extract greedily until they
  * encounter whitespace or reach the MAX_LINE_LENGTH. The string they send to
@@ -265,8 +267,12 @@ void* producer(void* param) {
  * in static memory and sends them to the file. It logs to the console what it
  * is doing, using its number to identify itself.
  * 
- * It continues until the stop flag in static memory is raised, and the consumer
- * itself can raise it if it encounters a file-writing error.
+ * It continues until either:
+ * - The stop flag in static memory is raised AND the queue becomes empty
+ * - A file-writing error is encountered.
+ * 
+ * The consumer itself can raise the stop flag if it encounters a file-writing
+ * error, informing producer threads that there is no reason to continue.
  * 
  * If the queue is empty, they sleep until signalled by a producer thread that
  * it is no longer empty.
