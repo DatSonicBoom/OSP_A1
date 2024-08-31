@@ -1,30 +1,43 @@
 # Operating Systems Principles: Project 1
+
 Developed by:
 - Joshua / Catherine Moylan (s3906557)
 - Ridge Tagala (s3934367)
 
+All work written in C11 using the `pthread.h` library.
+
+See `References.md` for references used.
+
 # Compilation
-Todo
 
-`make mmcopier`.
+The following `make` commands are available:
 
-# Task 1: 
+- `make all`: performs `make mmcopier` and `make mscopier`
+- `make mmcopier`: produces the `mmcopier` executable (Task 1)
+- `make mscopier`: produces the `mscopier` executable (Task 2)
+- `make clean`: removes the `mmcopier` and `mscopier` executables
+
+# `mmcopier` (Task 1):
+
+`mmcopier` uses multithreading to simultaneously copy files from a source directory to a destination directory. Each file is copied by one thread, and the files must be named `source1.txt`, `source2.txt`, ... `source(n).txt` for `n` threads.
+
 Usage: `./mmcopier <n> <source_dir> <destination_dir>`
-- Where `<n>` is the number of threads you would like used to copy, where 0 < n <= 10
-- For `<source_dir>` and `<destination_dir>`, specify the whole directory by copying the file location (Windows) or using the command `pwd` (Linux/WSL) to get the directory file path, like so: `/home/ridge/OS/cpp/week3/source_dir /home/ridge/OS/cpp/week3`
+- `<n>` is the number of files to copy (and the amount of threads to use), where `0 < n <= 10`.
+- `<source_dir>` is the directory containing the files to be copied.
+- `<destination_dir>` is the directory where the new files will be generated.
 
-Task 1 is written using the latest version of C++ (C++20), but can also be run on C++17 without any problem.
+# `mscopier` (Task 2):
 
-# Valgrind Memory checking 
-To check if any memory leaks are present in the program, we use a program called `valgrind`.
+`mscopier` uses multithreading to model the producer-consumer problem by copying a file to another location.
 
-To run a memory check, type in the following command: `valgrind --leak-check=yes ./<executable_name>`
+Usage: `./mscopier <n> <source_file> <destination_file>`
+- `<n>` is the amount of producer and consumer threads to create (such that the total amount of additional threads created will be `2 * n`), where `2 < n <= 10`.
+- `<source_file>` is the file to be copied.
+- `<destination_file>` is the location to copy the file to.
 
-For task 1 (as an example), this would be: `valgrind --leak-check=yes ./mmcopier`
+# Testing
 
-# Valgrind memory Correctness checking
-To check if all accesses to memory is correct, we also use `valgrind`.
+Our programs were tested with the following `valgrind` commands:
 
-To do this, run the command: `valgrind --track-origins=yes --leak-check=full --show-leak-kinds=all <executable_name> args`
-
-For task 1 (also as an example), this would be: `valgrind --track-origins=yes --leak-check=full --show-leak-kinds=all mmcopier <n> <source_dir> <destination_dir>`
+- Memory leak check: `valgrind --leak-check=yes`
+- Memory correctness check: `valgrind --track-origins=yes --leak-check=full --show-leak-kinds=all`
